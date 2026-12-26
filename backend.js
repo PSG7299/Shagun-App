@@ -100,10 +100,19 @@ async function firebaseBackend() {
       const ref = fs.doc(fs.collection(db, "wishlists", id, "gifts"));
       const batch = fs.writeBatch(db);
       batch.set(ref, { goal: gift.goal, name: gift.name, note: gift.note, ts: fs.serverTimestamp() });
-      batch.set(fs.doc(db, "wishlists", id, "amounts", ref.id), { amount: gift.amount });
+      batch.set(fs.doc(db, "wishlists", id, "amounts", ref.id), { amount: gift.amount, key: gift.key, ts: fs.serverTimestamp() });
       batch.update(fs.doc(db, "wishlists", id, "totals", gift.goal), { raised: fs.increment(gift.amount), last: ref.id });
       await batch.commit();
       return ref.id;
+    },
+    // Changes a gift this browser recorded. gift = { id, goal, name, note, amount, key };
+    // was = the amount recorded before, so the total moves by the difference.
+    updateGift(id, gift, was) {
+      const batch = fs.writeBatch(db);
+      batch.update(fs.doc(db, "wishlists", id, "gifts", gift.id), { name: gift.name, note: gift.note });
+      batch.set(fs.doc(db, "wishlists", id, "amounts", gift.id), { amount: gift.amount, key: gift.key, ts: fs.serverTimestamp() });
+      batch.update(fs.doc(db, "wishlists", id, "totals", gift.goal), { raised: fs.increment(gift.amount - was), last: gift.id });
+      return batch.commit();
     },
     async removeGift(id, gift, amount) {
       const batch = fs.writeBatch(db);
@@ -189,9 +198,15 @@ function demoBackend() {
     },
     async addGift(id, gift) {
       const gid = newId();
-      (data.gifts[id] = data.gifts[id] || []).push({ id: gid, ...gift });
+      (data.gifts[id] = data.gifts[id] || []).push({ id: gid, ts: Date.now(), ...gift });
       commit();
       return gid;
+    },
+    async updateGift(id, gift) {
+      const g = (data.gifts[id] || []).find((x) => x.id === gift.id);
+      if (!g) throw new Error("missing");
+      Object.assign(g, { name: gift.name, note: gift.note, amount: gift.amount });
+      commit();
     },
     async removeGift(id, gift) {
       data.gifts[id] = (data.gifts[id] || []).filter((g) => g.id !== gift.id);

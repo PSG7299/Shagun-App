@@ -37,10 +37,14 @@ These Firebase web keys are meant to be public; the security rules are what prot
 |---|---|---|
 | `wishlists/{id}` | Anyone with the link | Names, date, UPI ID, optional QR image, dreams |
 | `wishlists/{id}/gifts/{gid}` | Anyone with the link | Guest name, blessing, which dream. No amount |
-| `wishlists/{id}/amounts/{gid}` | The couple only | The amount of that gift |
+| `wishlists/{id}/amounts/{gid}` | The couple only | The amount of that gift, and a secret edit key |
 | `wishlists/{id}/totals/{goal}` | Anyone with the link | Running total for one dream |
 
 A guest records a gift as one all-or-nothing write to `gifts`, `amounts` and `totals`. The rules check all three against each other, so a total cannot be raised without a matching gift, and gifts cannot be written to a wishlist or dream that does not exist.
+
+A guest can change the amount, name or blessing of a gift they recorded, from the same browser (Update, under Blessings). That browser keeps the gift's edit key; the rules refuse a change without it. A guest who raises the amount is asked to pay only the difference.
+
+The couple can download all gifts as a CSV file that opens in Excel or Google Sheets (Couple's desk → Download gifts).
 
 The couple can upload a picture of their own UPI QR code (Couple's desk → Wedding details). It is shrunk in the browser and saved inside the wishlist record; guests then see it instead of the automatic QR code.
 

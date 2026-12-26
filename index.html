@@ -88,6 +88,7 @@
       <div class="row" id="deskTools" hidden style="margin-bottom:12px">
         <button class="btn small" id="addGoalBtn">Add a dream</button>
         <button class="btn small" id="detailsBtn">Wedding details</button>
+        <button class="btn small" id="csvBtn">Download gifts (CSV)</button>
       </div>
       <div class="stack" id="goals"><p class="empty">Loading the wishlist…</p></div>
     </section>
@@ -107,7 +108,7 @@
 <!-- Give shagun -->
 <dialog id="giveDlg">
   <form class="sheet" id="giveForm" novalidate>
-    <h3>Give shagun</h3>
+    <h3 id="giveTitle">Give shagun</h3>
     <div class="lifafa">
       <div class="lifafa-amt num" id="envAmt">₹1,101</div>
       <div class="lifafa-sub" id="envFor"></div>
@@ -124,10 +125,11 @@
       <button type="button" class="btn small" id="luckBtn" hidden>Add ₹1 for luck</button>
       <div class="field"><label for="giveName">Your name</label><input id="giveName" maxlength="40" autocomplete="name" placeholder="e.g. The Kulkarni family"></div>
       <div class="field"><label for="giveNote">Blessing (optional)</label><textarea id="giveNote" maxlength="140"></textarea></div>
+      <div class="hint" id="giveHint" hidden></div>
       <div class="err" id="giveErr" role="alert"></div>
       <div class="row">
         <button type="button" class="btn" data-close>Cancel</button>
-        <button type="submit" class="btn primary grow">Continue to pay</button>
+        <button type="submit" class="btn primary grow" id="giveNext">Continue to pay</button>
       </div>
     </div>
     <div class="stack" id="stepPay" hidden style="gap:14px">
