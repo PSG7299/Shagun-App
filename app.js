@@ -1,4 +1,5 @@
 import { createBackend, isDemo } from "./backend.js";
+import { track } from "./analytics.js";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = {
@@ -61,7 +62,8 @@ async function renderHome() {
 
 $("signInBtn").addEventListener("click", () => {
   $("signInErr").textContent = "";
-  api.signIn().catch(() => { $("signInErr").textContent = "Sign-in didn't finish. Allow pop-ups for this site and try again."; });
+  track("sign_in_click");
+  api.signIn().then(() => track("login")).catch(() => { $("signInErr").textContent = "Sign-in didn't finish. Allow pop-ups for this site and try again."; });
 });
 $("authBtn").addEventListener("click", () => {
   if (S.user) api.signOut(); else api.signIn().catch(() => {});
@@ -74,7 +76,7 @@ $("createForm").addEventListener("submit", (e) => {
   if (!UPI_RE.test(upi)) { $("createErr").textContent = "A UPI ID looks like name@bank. Check it and try again."; return; }
   $("createErr").textContent = "";
   api.createWishlist({ a, b, date: $("newDate").value || "", upi })
-    .then((id) => { location.href = "?w=" + encodeURIComponent(id); }, saveFailed($("createErr")));
+    .then((id) => { track("create_wishlist"); location.href = "?w=" + encodeURIComponent(id); }, saveFailed($("createErr")));
 });
 
 /* ================= WISHLIST ================= */

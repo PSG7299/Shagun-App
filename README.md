@@ -18,6 +18,7 @@ Money goes straight from the guest's bank to the couple's UPI ID. This site neve
 |---|---|
 | `index.html`, `styles.css`, `app.js` | The site (no build step) |
 | `backend.js` | Data layer: Firebase when configured, otherwise a demo saved in the browser |
+| `analytics.js` | Counts home page visits, sign-ins and new wishlists in Google Analytics. Wishlist pages are not tracked |
 | `firebase-config.js` | Your Firebase keys go here |
 | `firestore.rules` | Database security rules to paste into Firebase |
 
