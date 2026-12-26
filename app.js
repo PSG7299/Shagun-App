@@ -1,4 +1,4 @@
-import { createBackend, isDemo } from "./backend.js";
+import { createBackend, isDemo, OWN } from "./backend.js";
 import { track } from "./analytics.js";
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +38,10 @@ const banner = (t) => { $("banner").hidden = !t; $("banner").textContent = t || 
 const icon = (k) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[k] || ICONS.gift) + "</svg>";
 const isOwner = () => !!(S.user && S.wl && S.wl.owner === S.user.uid);
 const goalsOf = () => (S.wl && Array.isArray(S.wl.goals) ? S.wl.goals : []);
+// What a gift can go towards. The two fixed ones appear once their totals records exist.
+const ownReady = () => OWN.every((id) => id in S.totals);
+const giveOptions = () => goalsOf().concat(ownReady() ? [{ id: "any", title: "Anything the couple wishes" }, { id: "item", title: "My own gift item" }] : []);
+const gaveHere = (id) => !!keys[id] && mine[id] != null; // recorded from this browser, so it can be changed
 const raisedFor = (id) => Number(S.totals[id]) || 0;
 const saveFailed = (el) => () => { el.textContent = "That didn't save. Check your connection and try again."; };
 const DEMO_NOTE = "Demo mode: this site isn't connected to a database yet, so everything is saved only in this browser.";
@@ -101,8 +105,8 @@ function renderWishlist() {
     : "Wedding wishlist";
 
   const goals = goalsOf();
-  const known = {}; goals.forEach((g) => { known[g.id] = g; });
-  let total = 0, target = 0;
+  const known = { any: { title: "Anything the couple wishes" } }; goals.forEach((g) => { known[g.id] = g; });
+  let total = raisedFor("any"), target = 0;
   goals.forEach((g) => { total += raisedFor(g.id); target += Number(g.target) || 0; });
   $("raised").textContent = inr(total);
   $("raisedOf").textContent = target ? "raised of " + inr(target) : "";
@@ -132,6 +136,13 @@ function renderWishlist() {
       '<div class="row"><button class="btn primary grow" data-give="' + esc(g.id) + '">Give shagun</button>' +
       (desk ? '<button class="btn" data-edit="' + esc(g.id) + '">Edit</button>' : "") + "</div></article>";
   });
+  if (S.ready && ownReady()) {
+    const any = raisedFor("any");
+    gh += '<article class="card"><div class="goal-top"><div class="ico">' + icon("gift") + '</div><div class="grow"><h3 class="goal-name">Give your own gift</h3>' +
+      '<p class="hint">Money for anything the couple wishes, or a gift you choose, such as an appliance.</p></div></div>' +
+      (any ? '<div class="goal-meta num"><span><b>' + inr(any) + "</b> given so far</span></div>" : "") +
+      '<div class="row"><button class="btn primary grow" data-give="any">Give money</button><button class="btn grow" data-give="item">Give an item</button></div></article>';
+  }
   $("goals").innerHTML = gh;
 
   const gifts = S.gifts.slice().sort((x, y) => (y.ts || 0) - (x.ts || 0));
@@ -142,9 +153,9 @@ function renderWishlist() {
     const amt = desk ? S.amounts[g.id] : mine[g.id];
     wh += '<div class="gift"><div><div class="gift-who">' + esc(g.name || "A guest") + "</div>" +
       (g.note ? '<div class="gift-note">' + esc(g.note) + "</div>" : "") +
-      '<div class="gift-for">' + esc(known[g.goal] ? known[g.goal].title : "A dream") + "</div></div>" +
+      '<div class="gift-for">' + esc(g.goal === "item" ? "Gift: " + (g.item || "a surprise") : known[g.goal] ? known[g.goal].title : "A dream") + "</div></div>" +
       '<div class="gift-side">' + (amt ? '<span class="num">' + inr(amt) + "</span>" : "") +
-      (keys[g.id] && mine[g.id] ? '<button class="btn small" data-upd="' + esc(g.id) + '">Update</button>' : "") +
+      (gaveHere(g.id) ? '<button class="btn small" data-upd="' + esc(g.id) + '">Update</button>' : "") +
       (desk ? '<button class="btn small danger" data-rm="' + esc(g.id) + '">Remove</button>' : "") + "</div></div>";
   });
   $("wall").innerHTML = wh;
@@ -169,7 +180,7 @@ function startWishlist() {
 let healed = "";
 function healTotals() {
   if (!isOwner() || !S.ready) return;
-  const missing = goalsOf().filter((g) => !(g.id in S.totals)).map((g) => g.id).join(",");
+  const missing = goalsOf().map((g) => g.id).concat(OWN).filter((g) => !(g in S.totals)).join(",");
   if (!missing || missing === healed) return;
   healed = missing;
   api.updateWishlist(wishlistId, { goals: goalsOf() }).catch(() => { healed = ""; });
@@ -187,44 +198,48 @@ function syncAmounts() {
 /* ---------- give flow ---------- */
 // gift: the recorded gift being changed, or null for a new one. was: its recorded amount.
 const give = { amount: 1101, gift: null, was: 0, warned: "" };
+const isItem = () => $("giveGoal").value === "item";
 function drawChips() {
   $("chips").innerHTML = PRESETS.map((v) => '<button type="button" class="chip num" data-amt="' + v + '" aria-pressed="' + (give.amount === v && !$("giveCustom").value) + '">' + inr(v) + "</button>").join("");
 }
 function drawEnvelope() {
-  $("envAmt").textContent = inr(give.amount);
-  const g = goalsOf().find((x) => x.id === $("giveGoal").value);
-  $("envFor").textContent = g ? "for " + g.title : "";
-  const lucky = give.amount % 10 === 1;
+  const item = isItem();
+  $("moneyBox").hidden = item; $("itemBox").hidden = !item;
+  $("envAmt").textContent = item ? $("giveItem").value.trim() || "Your gift" : inr(give.amount);
+  $("envAmt").classList.toggle("words", item);
+  const g = giveOptions().find((x) => x.id === $("giveGoal").value);
+  $("envFor").textContent = item ? "with your blessing" : g ? "for " + (g.id === "any" ? "anything you wish" : g.title) : "";
+  const lucky = !item && give.amount % 10 === 1;
   $("coin").hidden = !lucky;
-  $("luckBtn").hidden = lucky || give.amount < 1;
+  $("luckBtn").hidden = item || lucky || give.amount < 1;
   drawGiveMode();
 }
 const sameName = (a, b) => String(a).trim().replace(/\s+/g, " ").toLowerCase() === String(b).trim().replace(/\s+/g, " ").toLowerCase();
 // Wording of the form for a new gift or a change, and what is left to pay.
 function drawGiveMode() {
-  const ed = !!give.gift, more = give.amount - give.was;
+  const ed = !!give.gift, item = isItem(), more = give.amount - give.was;
   $("giveTitle").textContent = ed ? "Update your shagun" : "Give shagun";
   $("giveGoal").disabled = ed;
-  $("giveNext").textContent = !ed ? "Continue to pay" : more > 0 ? "Continue to pay " + inr(more) + " more" : "Save changes";
+  $("giveNext").textContent = item ? (ed ? "Save changes" : "Record my gift") : !ed ? "Continue to pay" : more > 0 ? "Continue to pay " + inr(more) + " more" : "Save changes";
   $("recordBtn").textContent = ed ? "I've paid. Update my gift" : "I've paid. Record my gift";
-  $("giveHint").hidden = !ed;
-  $("giveHint").textContent = !ed ? "" : "You recorded " + inr(give.was) + ". " +
+  $("giveHint").hidden = !ed && !item;
+  $("giveHint").textContent = item ? "Nothing to pay here. Bring it to the wedding or send it to the couple yourself. Other guests can see the item, so nobody buys the same thing." : !ed ? "" : "You recorded " + inr(give.was) + ". " +
     (more > 0 ? "You only pay the extra " + inr(more) + "." : more < 0 ? "This only corrects the record. No money is returned through this site." : "Change the amount, name or blessing.");
 }
 function openUpdate(id) {
   const g = S.gifts.find((x) => x.id === id);
-  if (!g || !keys[id] || !mine[id]) return;
-  if (!goalsOf().some((x) => x.id === g.goal)) { banner("The couple removed that dream, so this gift can't be changed here."); return; }
+  if (!g || !gaveHere(id)) return;
+  if (!giveOptions().some((x) => x.id === g.goal)) { banner("The couple removed that dream, so this gift can't be changed here."); return; }
   openGive(g.goal);
   give.gift = g; give.was = mine[id]; give.amount = give.was;
-  $("giveCustom").value = String(give.was); $("giveName").value = g.name; $("giveNote").value = g.note || "";
+  $("giveCustom").value = give.was ? String(give.was) : ""; $("giveItem").value = g.item || ""; $("giveName").value = g.name; $("giveNote").value = g.note || "";
   drawChips(); drawEnvelope();
 }
 function showStep(pay) { $("stepForm").hidden = pay; $("stepPay").hidden = !pay; }
 function openGive(goalId) {
-  $("giveGoal").innerHTML = goalsOf().map((g) => '<option value="' + esc(g.id) + '">' + esc(g.title) + "</option>").join("");
+  $("giveGoal").innerHTML = giveOptions().map((g) => '<option value="' + esc(g.id) + '">' + esc(g.title) + "</option>").join("");
   $("giveGoal").value = goalId;
-  $("giveCustom").value = ""; $("giveErr").textContent = ""; $("payErr").textContent = "";
+  $("giveCustom").value = ""; $("giveItem").value = ""; $("giveErr").textContent = ""; $("payErr").textContent = "";
   if (give.gift) { $("giveName").value = ""; $("giveNote").value = ""; }
   give.amount = 1101; give.gift = null; give.was = 0; give.warned = "";
   try { const n = localStorage.getItem("shagun-name"); if (n && !$("giveName").value) $("giveName").value = n; } catch (e) { /* no storage */ }
@@ -234,22 +249,31 @@ function openGive(goalId) {
 $("chips").addEventListener("click", (e) => { const b = e.target.closest("[data-amt]"); if (!b) return; give.amount = Number(b.dataset.amt); $("giveCustom").value = ""; drawChips(); drawEnvelope(); });
 $("giveCustom").addEventListener("input", function () { give.amount = toInt(this.value) || give.was || 1101; drawChips(); drawEnvelope(); });
 $("giveGoal").addEventListener("change", drawEnvelope);
+$("giveItem").addEventListener("input", drawEnvelope);
 $("luckBtn").addEventListener("click", () => { give.amount += 1; $("giveCustom").value = String(give.amount); drawChips(); drawEnvelope(); });
 $("backBtn").addEventListener("click", () => showStep(false));
 $("giveForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const name = $("giveName").value.trim();
   if (!$("giveGoal").value) { $("giveErr").textContent = "Choose what your gift goes towards."; return; }
-  if (give.amount < 1 || give.amount > 1000000) { $("giveErr").textContent = "Enter an amount between ₹1 and ₹10,00,000."; return; }
+  const thing = $("giveItem").value.trim();
+  if (isItem() && !thing) { $("giveErr").textContent = "Write what you are giving, such as a mixer or a dinner set."; return; }
+  if (!isItem() && (give.amount < 1 || give.amount > 1000000)) { $("giveErr").textContent = "Enter an amount between ₹1 and ₹10,00,000."; return; }
   if (!name) { $("giveErr").textContent = "Add your name so the couple knows who to thank."; return; }
   $("giveErr").textContent = "";
-  if (!give.gift && give.warned !== name && S.gifts.some((g) => sameName(g.name, name))) {
-    const own = S.gifts.some((g) => sameName(g.name, name) && keys[g.id] && mine[g.id]);
-    give.warned = name;
-    $("giveErr").textContent = "A gift from " + name + " is already recorded. " +
-      (own ? "To change it, close this and tap Update next to it under Blessings. " : "") + "To give another one, tap Continue again.";
+  if (isItem() && give.warned !== "item:" + thing && S.gifts.some((g) => g.item && sameName(g.item, thing) && !(give.gift && g.id === give.gift.id))) {
+    give.warned = "item:" + thing;
+    $("giveErr").textContent = "Someone is already giving " + thing + ". Choose something else, or tap again to give it anyway.";
     return;
   }
+  if (!give.gift && give.warned.indexOf("item:") && give.warned !== name && S.gifts.some((g) => sameName(g.name, name))) {
+    const own = S.gifts.some((g) => sameName(g.name, name) && gaveHere(g.id));
+    give.warned = name;
+    $("giveErr").textContent = "A gift from " + name + " is already recorded. " +
+      (own ? "To change it, close this and tap Update next to it under Blessings. " : "") + "To give another one, tap the button again.";
+    return;
+  }
+  if (isItem()) { recordGift($("giveNext"), $("giveErr")); return; }
   const due = give.amount - give.was; // a change only needs the extra paid
   if (give.gift && due <= 0) { recordGift($("giveNext"), $("giveErr")); return; }
   const m = S.wl || {}, payee = m.a + " & " + m.b;
@@ -278,12 +302,12 @@ $("upiBox").addEventListener("click", (e) => { const b = e.target.closest("#copy
 $("copyLink").addEventListener("click", function () { copyText($("shareLink").textContent, this); });
 $("recordBtn").addEventListener("click", function () { recordGift(this, $("payErr")); });
 function recordGift(btn, errEl) {
-  const name = $("giveName").value.trim().slice(0, 40), note = $("giveNote").value.trim().slice(0, 140), amount = give.amount, old = give.gift;
+  const name = $("giveName").value.trim().slice(0, 40), note = $("giveNote").value.trim().slice(0, 140), amount = isItem() ? 0 : give.amount, item = isItem() ? $("giveItem").value.trim().slice(0, 60) : "", old = give.gift;
   btn.disabled = true; errEl.textContent = "";
   const key = old ? keys[old.id] : newKey();
   const save = old
-    ? api.updateGift(wishlistId, { id: old.id, goal: old.goal, name, note, amount, key }, give.was).then(() => old.id)
-    : api.addGift(wishlistId, { goal: $("giveGoal").value, amount, name, note, key });
+    ? api.updateGift(wishlistId, { id: old.id, goal: old.goal, name, note, item, amount, key }, give.was).then(() => old.id)
+    : api.addGift(wishlistId, { goal: $("giveGoal").value, amount, name, note, item, key });
   save.then((gid) => {
       mine[gid] = amount; keys[gid] = key; saveMine();
       try { localStorage.setItem("shagun-name", name); } catch (e) { /* no storage */ }
@@ -389,10 +413,10 @@ function giftsCsv() {
   const cell = (v) => { let s = String(v == null ? "" : v); if (/^[\s]*[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   const two = (n) => String(n).padStart(2, "0");
   const when = (ts) => { const d = new Date(ts); return ts ? d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes()) : ""; };
-  const title = {}; goalsOf().forEach((g) => { title[g.id] = g.title; });
+  const title = { any: "Anything the couple wishes" }; goalsOf().forEach((g) => { title[g.id] = g.title; });
   const rows = S.gifts.slice().sort((x, y) => (x.ts || 0) - (y.ts || 0))
-    .map((g) => [cell(when(g.ts)), cell(g.name), cell(title[g.goal] || "Removed dream"), S.amounts[g.id] || "", cell(g.note), cell(g.id)].join(","));
-  return "\ufeff" + ["Date,Guest,Dream,Amount (INR),Blessing,Gift ID"].concat(rows).join("\r\n") + "\r\n";
+    .map((g) => [cell(when(g.ts)), cell(g.name), g.goal === "item" ? "Item" : "Money", cell(g.goal === "item" ? g.item : title[g.goal] || "Removed dream"), S.amounts[g.id] || "", cell(g.note), cell(g.id)].join(","));
+  return "\ufeff" + ["Date,Guest,Type,Dream or item,Amount (INR),Blessing,Gift ID"].concat(rows).join("\r\n") + "\r\n";
 }
 $("csvBtn").addEventListener("click", () => {
   const m = S.wl || {}, a = document.createElement("a"), url = URL.createObjectURL(new Blob([giftsCsv()], { type: "text/csv;charset=utf-8" }));

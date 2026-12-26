@@ -109,3 +109,4 @@ dialog::backdrop{background:rgba(59,20,32,.55)}
 .qr-prev{width:140px;height:auto;background:#fff;border-radius:8px;padding:6px}
 input[type=file]{font-size:13.5px;color:var(--muted);max-width:100%}
 .danger-zone{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.lifafa-amt.words{font-size:30px;line-height:1.15;overflow-wrap:anywhere;padding:0 34px}
