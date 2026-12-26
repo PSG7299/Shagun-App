@@ -3,6 +3,9 @@
 //  - demoBackend: used until firebase-config.js is filled in; saves in this browser only.
 import { firebaseConfig } from "./firebase-config.js";
 
+// Goal ids every wishlist has besides the couple's dreams: free money, and a thing the guest brings.
+export const OWN = ["any", "item"];
+
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 
 export const isDemo = !firebaseConfig.apiKey;
@@ -51,7 +54,7 @@ async function firebaseBackend() {
     watchGifts(id, cb, onErr) {
       return fs.onSnapshot(fs.collection(db, "wishlists", id, "gifts"), (q) => cb(q.docs.map((d) => {
         const g = d.data({ serverTimestamps: "estimate" });
-        return { id: d.id, goal: g.goal, name: g.name, note: g.note, ts: g.ts && g.ts.toMillis ? g.ts.toMillis() : 0 };
+        return { id: d.id, goal: g.goal, name: g.name, note: g.note, item: g.item || "", ts: g.ts && g.ts.toMillis ? g.ts.toMillis() : 0 };
       })), onErr);
     },
     // Public running total per dream: { goalId: rupees }.
@@ -74,7 +77,7 @@ async function firebaseBackend() {
       batch.update(fs.doc(db, "wishlists", id), p);
       if (patch.goals) {
         const have = await fs.getDocs(fs.collection(db, "wishlists", id, "totals"));
-        const ids = patch.goals.map((g) => g.id);
+        const ids = patch.goals.map((g) => g.id).concat(OWN);
         const seen = have.docs.map((d) => d.id);
         ids.filter((g) => seen.indexOf(g) < 0).forEach((g) => batch.set(fs.doc(db, "wishlists", id, "totals", g), { raised: 0, last: "" }));
         seen.filter((g) => ids.indexOf(g) < 0).forEach((g) => batch.delete(fs.doc(db, "wishlists", id, "totals", g)));
@@ -99,7 +102,7 @@ async function firebaseBackend() {
     async addGift(id, gift) {
       const ref = fs.doc(fs.collection(db, "wishlists", id, "gifts"));
       const batch = fs.writeBatch(db);
-      batch.set(ref, { goal: gift.goal, name: gift.name, note: gift.note, ts: fs.serverTimestamp() });
+      batch.set(ref, { goal: gift.goal, name: gift.name, note: gift.note, ts: fs.serverTimestamp(), ...(gift.item ? { item: gift.item } : {}) });
       batch.set(fs.doc(db, "wishlists", id, "amounts", ref.id), { amount: gift.amount, key: gift.key, ts: fs.serverTimestamp() });
       batch.update(fs.doc(db, "wishlists", id, "totals", gift.goal), { raised: fs.increment(gift.amount), last: ref.id });
       await batch.commit();
@@ -109,7 +112,7 @@ async function firebaseBackend() {
     // was = the amount recorded before, so the total moves by the difference.
     updateGift(id, gift, was) {
       const batch = fs.writeBatch(db);
-      batch.update(fs.doc(db, "wishlists", id, "gifts", gift.id), { name: gift.name, note: gift.note });
+      batch.update(fs.doc(db, "wishlists", id, "gifts", gift.id), { name: gift.name, note: gift.note, ...(gift.item ? { item: gift.item } : {}) });
       batch.set(fs.doc(db, "wishlists", id, "amounts", gift.id), { amount: gift.amount, key: gift.key, ts: fs.serverTimestamp() });
       batch.update(fs.doc(db, "wishlists", id, "totals", gift.goal), { raised: fs.increment(gift.amount - was), last: gift.id });
       return batch.commit();
@@ -179,10 +182,10 @@ function demoBackend() {
       return watch(() => cb(data.wishlists[id] ? { id, ...copy(data.wishlists[id]) } : null));
     },
     watchGifts(id, cb) {
-      return watch(() => cb(copy(data.gifts[id] || []).map((g) => ({ id: g.id, goal: g.goal, name: g.name, note: g.note, ts: g.ts }))));
+      return watch(() => cb(copy(data.gifts[id] || []).map((g) => ({ id: g.id, goal: g.goal, name: g.name, note: g.note, item: g.item || "", ts: g.ts }))));
     },
     watchTotals(id, cb) {
-      return watch(() => { const t = {}; (data.gifts[id] || []).forEach((g) => { t[g.goal] = (t[g.goal] || 0) + g.amount; }); cb(t); });
+      return watch(() => { const t = { any: 0, item: 0 }; (data.wishlists[id] ? data.wishlists[id].goals : []).forEach((g) => { t[g.id] = 0; }); (data.gifts[id] || []).forEach((g) => { t[g.goal] = (t[g.goal] || 0) + g.amount; }); cb(t); });
     },
     watchAmounts(id, cb) {
       return watch(() => { const a = {}; (data.gifts[id] || []).forEach((g) => { a[g.id] = g.amount; }); cb(a); });
@@ -205,7 +208,7 @@ function demoBackend() {
     async updateGift(id, gift) {
       const g = (data.gifts[id] || []).find((x) => x.id === gift.id);
       if (!g) throw new Error("missing");
-      Object.assign(g, { name: gift.name, note: gift.note, amount: gift.amount });
+      Object.assign(g, { name: gift.name, note: gift.note, item: gift.item, amount: gift.amount });
       commit();
     },
     async removeGift(id, gift) {

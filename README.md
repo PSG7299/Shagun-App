@@ -18,6 +18,7 @@ Money goes straight from the guest's bank to the couple's UPI ID. This site neve
 |---|---|
 | `index.html`, `styles.css`, `app.js` | The site (no build step) |
 | `backend.js` | Data layer: Firebase when configured, otherwise a demo saved in the browser |
+| `analytics.js` | Counts home page visits, sign-ins and new wishlists in Google Analytics. Wishlist pages are not tracked |
 | `firebase-config.js` | Your Firebase keys go here |
 | `firestore.rules` | Database security rules to paste into Firebase |
 
@@ -42,7 +43,9 @@ These Firebase web keys are meant to be public; the security rules are what prot
 
 A guest records a gift as one all-or-nothing write to `gifts`, `amounts` and `totals`. The rules check all three against each other, so a total cannot be raised without a matching gift, and gifts cannot be written to a wishlist or dream that does not exist.
 
-A guest can change the amount, name or blessing of a gift they recorded, from the same browser (Update, under Blessings). That browser keeps the gift's edit key; the rules refuse a change without it. A guest who raises the amount is asked to pay only the difference.
+Besides the couple's dreams, every wishlist accepts a guest's own gift: money for anything (`goal: any`) or an item they bring (`goal: item`, named in `item`, amount 0). Item names are public so two guests don't buy the same thing.
+
+A guest can change the amount, item, name or blessing of a gift they recorded, from the same browser (Update, under Blessings). That browser keeps the gift's edit key; the rules refuse a change without it. A guest who raises the amount is asked to pay only the difference.
 
 The couple can download all gifts as a CSV file that opens in Excel or Google Sheets (Couple's desk → Download gifts).
 

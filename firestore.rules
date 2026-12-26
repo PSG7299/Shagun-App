@@ -9,6 +9,10 @@ service cloud.firestore {
     //                                  only the giver's browser knows
     //   wishlists/{id}/totals/{goal}   public: running total for one dream
     //
+    // Besides the couple's own dreams, two fixed ids work as a "goal":
+    //   any   money for whatever the couple likes
+    //   item  a thing the guest brings (named in the gift's `item`); its amount is always 0
+    //
     // A guest records a gift as one all-or-nothing write of gifts + amounts + totals.
     // Each rule checks the other two, so nobody can add to a total without a matching
     // gift, hide a gift from the total, or write to a wishlist or dream that doesn't exist.
@@ -63,15 +67,17 @@ service cloud.firestore {
       }
 
       function validGift(d) {
-        return d.keys().hasOnly(['goal', 'name', 'note', 'ts'])
+        return d.keys().hasOnly(['goal', 'name', 'note', 'ts', 'item'])
           && d.keys().hasAll(['goal', 'name', 'note', 'ts'])
           && d.goal is string && d.goal.size() <= 40
           && d.name is string && d.name.size() > 0 && d.name.size() <= 40
-          && d.note is string && d.note.size() <= 140;
+          && d.note is string && d.note.size() <= 140
+          && (d.goal == 'item' ? ('item' in d && d.item is string && d.item.size() > 0 && d.item.size() <= 60)
+                               : !('item' in d));
       }
       function validAmount(d) {
         return d.keys().hasOnly(['amount', 'key', 'ts'])
-          && d.amount is int && d.amount > 0 && d.amount <= 1000000
+          && d.amount is int && d.amount >= 0 && d.amount <= 1000000
           && (!('key' in d) || (d.key is string && d.key.size() >= 20 && d.key.size() <= 64))
           && (!('ts' in d) || d.ts == request.time);
       }
@@ -79,12 +85,14 @@ service cloud.firestore {
       match /amounts/{gift} {
         allow read: if owns(id);
         allow create: if validAmount(request.resource.data)
+                      && amountFits(getAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift)).data.goal, request.resource.data.amount)
                       && !exists(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift))
                       && existsAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift))
                       && addsToTotal(id, gift,
                            getAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift)).data.goal,
                            request.resource.data.amount);
         allow update: if validAmount(request.resource.data)
+                      && amountFits(getAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift)).data.goal, request.resource.data.amount)
                       && request.resource.data.ts == request.time
                       && request.resource.data.key == resource.data.key
                       && existsAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift))
@@ -92,6 +100,11 @@ service cloud.firestore {
                            getAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift)).data.goal,
                            request.resource.data.amount - resource.data.amount);
         allow delete: if owns(id);
+      }
+
+      // Only an item gift has no amount, and it never has one.
+      function amountFits(goal, amount) {
+        return goal == 'item' ? amount == 0 : amount > 0;
       }
 
       // The dream's total must go up by exactly this gift's amount, in the same write.

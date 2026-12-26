@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shagun Wishlist</title>
-<meta name="description" content="A wedding wishlist where guests put their shagun towards the couple's dreams and pay by UPI.">
+<title>Shagun · Digital shagun for your wedding</title>
+<meta name="description" content="This wedding season, go for digital shagun. Guests put their shagun towards the couple's dreams by UPI, or give their own gift.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600&family=Rozha+One&display=swap" rel="stylesheet">
@@ -22,13 +22,13 @@
   <main id="home" class="stack" hidden style="gap:22px">
     <header class="hero">
       <div class="eyebrow">Wedding wishlist</div>
-      <h1>Blessings that build a life together.</h1>
+      <h1>This wedding season, go for digital shagun.</h1>
       <p class="tag">Tell your guests what you are dreaming of, share one link, and let their shagun become part of your first home, your first journey, your new beginning.</p>
     </header>
     <ol class="steps">
       <li><b>Create your wishlist</b> with your names, wedding date and UPI ID.</li>
       <li><b>Add your dreams</b>, such as a honeymoon or a home down payment, each with a target.</li>
-      <li><b>Share the link.</b> Guests open it without any account and pay you directly.</li>
+      <li><b>Share the link.</b> Guests open it without any account and give to a dream, or give their own gift: money or any item.</li>
     </ol>
 
     <section id="signedOut" hidden>
@@ -54,6 +54,7 @@
         <button type="submit" class="btn primary">Create wishlist</button>
       </form>
     </section>
+    <div class="foot"><p>This page uses Google Analytics to count visits. Wishlist pages are not tracked.</p></div>
   </main>
 
   <!-- WISHLIST: what guests see -->
@@ -100,7 +101,7 @@
 
     <div class="foot">
       <p>Guests record their own gifts here. Payments go straight to the couple by UPI and are not verified by this site.</p>
-      <p><a href="./">Create your own wishlist</a></p>
+      <p><a href="./?utm_source=wishlist&utm_medium=footer">Create your own wishlist</a></p>
     </div>
   </main>
 </div>
@@ -116,12 +117,14 @@
     </div>
     <div class="stack" id="stepForm" style="gap:14px">
       <div class="field"><label for="giveGoal">Towards</label><select id="giveGoal"></select></div>
-      <div>
+      <div class="field" id="itemBox" hidden><label for="giveItem">What are you giving?</label>
+        <input id="giveItem" maxlength="60" autocomplete="off" placeholder="e.g. Washing machine, dinner set, silver coin"></div>
+      <div class="stack" id="moneyBox" style="gap:14px"><div>
         <div class="label" style="margin-bottom:6px">Amount</div>
         <div class="chips" id="chips"></div>
       </div>
       <div class="field"><label for="giveCustom">Or another amount (₹)</label>
-        <input id="giveCustom" inputmode="numeric" autocomplete="off" placeholder="e.g. 3100"></div>
+        <input id="giveCustom" inputmode="numeric" autocomplete="off" placeholder="e.g. 3100"></div></div>
       <button type="button" class="btn small" id="luckBtn" hidden>Add ₹1 for luck</button>
       <div class="field"><label for="giveName">Your name</label><input id="giveName" maxlength="40" autocomplete="name" placeholder="e.g. The Kulkarni family"></div>
       <div class="field"><label for="giveNote">Blessing (optional)</label><textarea id="giveNote" maxlength="140"></textarea></div>
