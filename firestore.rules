@@ -5,12 +5,15 @@ service cloud.firestore {
     // Layout
     //   wishlists/{id}                 public: names, date, UPI ID, optional QR image, dreams
     //   wishlists/{id}/gifts/{gid}     public: who gave, blessing, which dream. No amount.
-    //   wishlists/{id}/amounts/{gid}   couple only: the amount of that gift
+    //   wishlists/{id}/amounts/{gid}   couple only: the amount, plus a secret edit key that
+    //                                  only the giver's browser knows
     //   wishlists/{id}/totals/{goal}   public: running total for one dream
     //
     // A guest records a gift as one all-or-nothing write of gifts + amounts + totals.
     // Each rule checks the other two, so nobody can add to a total without a matching
     // gift, hide a gift from the total, or write to a wishlist or dream that doesn't exist.
+    // To change a gift later, a guest repeats that write with the same edit key. The dream
+    // stays the same, and the total moves by exactly the difference.
 
     function wl(id) { return /databases/$(database)/documents/wishlists/$(id); }
     function owns(id) { return request.auth != null && get(wl(id)).data.owner == request.auth.uid; }
@@ -45,29 +48,49 @@ service cloud.firestore {
 
       match /gifts/{gift} {
         allow read: if true;
-        allow create: if request.resource.data.keys().hasOnly(['goal', 'name', 'note', 'ts'])
-                      && request.resource.data.keys().hasAll(['goal', 'name', 'note', 'ts'])
-                      && request.resource.data.goal is string && request.resource.data.goal.size() <= 40
-                      && request.resource.data.name is string
-                      && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
-                      && request.resource.data.note is string && request.resource.data.note.size() <= 140
+        allow create: if validGift(request.resource.data)
                       && request.resource.data.ts == request.time
                       // must come with its private amount and its dream's total, in the same write
                       && existsAfter(/databases/$(database)/documents/wishlists/$(id)/amounts/$(gift))
                       && getAfter(/databases/$(database)/documents/wishlists/$(id)/totals/$(request.resource.data.goal)).data.last == gift;
+        // Allowed only when the amount record is rewritten in the same write, because that
+        // record is where the edit key is checked.
+        allow update: if validGift(request.resource.data)
+                      && request.resource.data.goal == resource.data.goal
+                      && request.resource.data.ts == resource.data.ts
+                      && getAfter(/databases/$(database)/documents/wishlists/$(id)/amounts/$(gift)).data.ts == request.time;
         allow delete: if owns(id);
+      }
+
+      function validGift(d) {
+        return d.keys().hasOnly(['goal', 'name', 'note', 'ts'])
+          && d.keys().hasAll(['goal', 'name', 'note', 'ts'])
+          && d.goal is string && d.goal.size() <= 40
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+          && d.note is string && d.note.size() <= 140;
+      }
+      function validAmount(d) {
+        return d.keys().hasOnly(['amount', 'key', 'ts'])
+          && d.amount is int && d.amount > 0 && d.amount <= 1000000
+          && (!('key' in d) || (d.key is string && d.key.size() >= 20 && d.key.size() <= 64))
+          && (!('ts' in d) || d.ts == request.time);
       }
 
       match /amounts/{gift} {
         allow read: if owns(id);
-        allow create: if request.resource.data.keys().hasOnly(['amount'])
-                      && request.resource.data.amount is int
-                      && request.resource.data.amount > 0 && request.resource.data.amount <= 1000000
+        allow create: if validAmount(request.resource.data)
                       && !exists(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift))
                       && existsAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift))
                       && addsToTotal(id, gift,
                            getAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift)).data.goal,
                            request.resource.data.amount);
+        allow update: if validAmount(request.resource.data)
+                      && request.resource.data.ts == request.time
+                      && request.resource.data.key == resource.data.key
+                      && existsAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift))
+                      && addsToTotal(id, gift,
+                           getAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gift)).data.goal,
+                           request.resource.data.amount - resource.data.amount);
         allow delete: if owns(id);
       }
 
@@ -88,7 +111,16 @@ service cloud.firestore {
         allow update: if request.resource.data.keys().hasOnly(['raised', 'last'])
                       && request.resource.data.raised is int && request.resource.data.raised >= 0
                       && request.resource.data.last is string
-                      && (owns(id) || guestAdds(id, goal));
+                      && (owns(id) || guestAdds(id, goal) || guestChanges(id, goal));
+      }
+
+      function guestChanges(id, goal) {
+        let gid = request.resource.data.last;
+        let before = get(/databases/$(database)/documents/wishlists/$(id)/amounts/$(gid)).data;
+        let after = getAfter(/databases/$(database)/documents/wishlists/$(id)/amounts/$(gid)).data;
+        return after.ts == request.time && after.key == before.key
+          && getAfter(/databases/$(database)/documents/wishlists/$(id)/gifts/$(gid)).data.goal == goal
+          && request.resource.data.raised == resource.data.raised + after.amount - before.amount;
       }
 
       function guestAdds(id, goal) {
